@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Icon } from '../components/Icons';
 import type { IconName } from '../components/Icons';
@@ -14,6 +14,8 @@ const BENEFICIOS: { icon: IconName; titulo: string; texto: string }[] = [
 export function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const sesionExpirada = params.get('sesion') === 'expirada';
   const [email, setEmail] = useState('qa@thomasinstruments.test');
   const [password, setPassword] = useState('Password123!');
   const [error, setError] = useState<string | null>(null);
@@ -80,6 +82,12 @@ export function LoginPage() {
               autoComplete="current-password"
             />
           </label>
+          {sesionExpirada && !error && (
+            <div className="alert alert-info">
+              <Icon name="info" size={16} />
+              Tu sesión expiró. Inicia sesión de nuevo para continuar.
+            </div>
+          )}
           {error && (
             <div className="alert alert-error">
               <Icon name="alert" size={16} />

@@ -2,11 +2,17 @@ import { useState } from 'react';
 import { api } from '../api/client';
 import type { CasoPrueba } from '../types';
 import { Icon } from './Icons';
-import { EstadoBadge, PRIORIDAD_LABEL, PrioridadBadge, RIESGO_LABEL, RiesgoBadge, ESTADO_LABEL } from './Badges';
+import { EstadoBadge, PRIORIDAD_LABEL, RIESGO_COLOR, RIESGO_LABEL, ESTADO_LABEL } from './Badges';
+import type { IconName } from './Icons';
 
 const RIESGOS = ['BAJO', 'MEDIO', 'ALTO', 'CRITICO'] as const;
 const PRIORIDADES = ['BAJA', 'MEDIA', 'ALTA', 'CRITICA'] as const;
 const ESTADOS = ['PENDIENTE', 'APROBADO', 'FALLIDO'] as const;
+const ESTADO_BOTON: Record<string, { label: string; icon: IconName }> = {
+  APROBADO: { label: 'Pasó', icon: 'check' },
+  FALLIDO: { label: 'Falló', icon: 'x' },
+  PENDIENTE: { label: 'Sin ejecutar', icon: 'clock' },
+};
 
 /** Convierte "1. Paso\n2. Paso" (o el formato anterior "1) Paso 2) Paso") en una lista. */
 function pasosComoLista(pasos: string): string[] {
@@ -61,17 +67,24 @@ export function CasoCard({
   return (
     <article className={`caso ${expanded ? 'caso-open' : ''} caso-riesgo-${caso.riesgo.toLowerCase()}`}>
       <button type="button" className="caso-head" onClick={onToggle} aria-expanded={expanded}>
-        <span className="caso-code">{caso.codigo}</span>
-        <span className="caso-title">{caso.nombre}</span>
-        <span className="caso-badges">
-          <RiesgoBadge riesgo={caso.riesgo} />
-          <PrioridadBadge prioridad={caso.prioridad} />
-          <EstadoBadge estado={caso.resultado_ejecucion} />
-          <span className="caso-time" title="Tiempo estimado de ejecución manual">
-            <Icon name="clock" size={13} /> {caso.tiempo_estimado_minutos} min
+        <span className="caso-head-main">
+          <span className="caso-head-line">
+            <span className="caso-code">{caso.codigo}</span>
+            <span className="caso-title">{caso.nombre}</span>
           </span>
-          {caso.editado_manualmente && <span className="tag tag-blue">Editado</span>}
+          <span className="caso-meta">
+            <span className="caso-meta-item">
+              <span className="pill-dot" style={{ background: RIESGO_COLOR[caso.riesgo] }} />
+              Riesgo {RIESGO_LABEL[caso.riesgo]?.toLowerCase()}
+            </span>
+            <span className="caso-meta-item">Prioridad {PRIORIDAD_LABEL[caso.prioridad]?.toLowerCase()}</span>
+            <span className="caso-meta-item" title="Tiempo estimado de ejecución manual">
+              <Icon name="clock" size={13} /> {caso.tiempo_estimado_minutos} min
+            </span>
+            {caso.editado_manualmente && <span className="tag tag-blue">Editado</span>}
+          </span>
         </span>
+        <EstadoBadge estado={caso.resultado_ejecucion} />
         <Icon name="chevronDown" size={18} className="caso-chevron" />
       </button>
 
@@ -130,17 +143,21 @@ export function CasoCard({
           </aside>
 
           <footer className="caso-foot">
-            <div className="segmented" role="group" aria-label="Resultado de ejecución">
-              {ESTADOS.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  className={`seg seg-${s.toLowerCase()} ${caso.resultado_ejecucion === s ? 'seg-on' : ''}`}
-                  onClick={() => marcarEstado(s)}
-                >
-                  {ESTADO_LABEL[s]}
-                </button>
-              ))}
+            <div className="caso-resultado">
+              <span className="caso-resultado-label">¿Cómo salió la prueba?</span>
+              <div className="segmented" role="group" aria-label="Resultado de ejecución">
+                {(['APROBADO', 'FALLIDO', 'PENDIENTE'] as const).map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className={`seg seg-${s.toLowerCase()} ${caso.resultado_ejecucion === s ? 'seg-on' : ''}`}
+                    onClick={() => marcarEstado(s)}
+                    aria-pressed={caso.resultado_ejecucion === s}
+                  >
+                    <Icon name={ESTADO_BOTON[s].icon} size={14} /> {ESTADO_BOTON[s].label}
+                  </button>
+                ))}
+              </div>
             </div>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>
               <Icon name="edit" size={15} /> Editar caso

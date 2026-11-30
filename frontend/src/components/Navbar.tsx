@@ -29,7 +29,7 @@ export function Navbar() {
       </div>
 
       <nav className="sidebar-nav">
-        <span className="sidebar-section">General</span>
+        <span className="sidebar-section">Trabajo</span>
         <NavLink to="/" end>
           <Icon name="dashboard" />
           <span>Dashboard</span>
@@ -38,10 +38,20 @@ export function Navbar() {
           <Icon name="stories" />
           <span>Historias de Usuario</span>
         </NavLink>
+
+        <span className="sidebar-section sidebar-section-gap">Control</span>
         <NavLink to="/auditoria">
           <Icon name="audit" />
           <span>Auditoría</span>
         </NavLink>
+
+        <div className="sidebar-bottom">
+          <span className="sidebar-section">Ayuda</span>
+          <NavLink to="/guia">
+            <Icon name="info" />
+            <span>Guía rápida</span>
+          </NavLink>
+        </div>
       </nav>
 
       <div className="sidebar-user">

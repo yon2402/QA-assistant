@@ -11,10 +11,26 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+/** true si hay un token guardado y aún no ha expirado (campo exp del JWT). */
+function tokenVigente(): boolean {
+  const token = localStorage.getItem('accessToken');
+  if (!token) return false;
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return !payload.exp || payload.exp * 1000 > Date.now();
+  } catch {
+    return false;
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(() => {
     const raw = localStorage.getItem('authUser');
-    return raw ? JSON.parse(raw) : null;
+    if (raw && tokenVigente()) return JSON.parse(raw);
+    // Sesión vencida o incompleta: se limpia para mostrar el inicio de sesión.
+    localStorage.removeItem('accessToken');
+    localStorage.removeItem('authUser');
+    return null;
   });
 
   async function login(email: string, password: string) {

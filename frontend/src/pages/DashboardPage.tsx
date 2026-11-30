@@ -137,7 +137,7 @@ export function DashboardPage() {
             <Icon name="sparkles" size={28} />
           </div>
           <h3>Aún no hay casos de prueba</h3>
-          <p>Crea una Historia de Usuario y ejecuta el análisis con IA para ver aquí las métricas.</p>
+          <p>Sube una Historia de Usuario y genera sus casos de prueba para ver aquí las métricas.</p>
           <Link to="/historias" className="btn btn-primary">
             <Icon name="plus" size={16} /> Ir a Historias de Usuario
           </Link>

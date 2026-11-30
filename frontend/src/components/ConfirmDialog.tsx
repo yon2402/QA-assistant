@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
+import type { ReactNode } from 'react';
 import { Icon } from './Icons';
+import type { IconName } from './Icons';
 
 // Diálogo de confirmación propio (reemplaza window.confirm del navegador).
 export function ConfirmDialog({
@@ -8,9 +10,15 @@ export function ConfirmDialog({
   message,
   confirmLabel = 'Confirmar',
   busy = false,
+  tone = 'danger',
+  icon = 'alert',
+  children,
   onConfirm,
   onCancel,
 }: {
+  tone?: 'danger' | 'primary';
+  icon?: IconName;
+  children?: ReactNode;
   open: boolean;
   title: string;
   message: string;
@@ -33,17 +41,18 @@ export function ConfirmDialog({
   return (
     <div className="modal-backdrop" onClick={() => !busy && onCancel()}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-icon">
-          <Icon name="alert" size={22} />
+        <div className={`modal-icon ${tone === 'primary' ? 'modal-icon-primary' : ''}`}>
+          <Icon name={icon} size={22} />
         </div>
         <h3 id="modal-title">{title}</h3>
         <p>{message}</p>
+        {children}
         <div className="modal-actions">
           <button type="button" className="btn btn-ghost" onClick={onCancel} disabled={busy}>
             Cancelar
           </button>
-          <button type="button" className="btn btn-danger" onClick={onConfirm} disabled={busy}>
-            {busy ? 'Eliminando…' : confirmLabel}
+          <button type="button" className={`btn ${tone === 'primary' ? 'btn-primary' : 'btn-danger'}`} onClick={onConfirm} disabled={busy}>
+            {busy ? 'Procesando…' : confirmLabel}
           </button>
         </div>
       </div>

@@ -7,6 +7,7 @@ import { HistoriasPage } from './pages/HistoriasPage';
 import { HistoriaDetailPage } from './pages/HistoriaDetailPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { AuditPage } from './pages/AuditPage';
+import { GuiaPage } from './pages/GuiaPage';
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { user } = useAuth();
@@ -43,6 +44,14 @@ function AppRoutes() {
           element={
             <ProtectedRoute>
               <HistoriaDetailPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/guia"
+          element={
+            <ProtectedRoute>
+              <GuiaPage />
             </ProtectedRoute>
           }
         />

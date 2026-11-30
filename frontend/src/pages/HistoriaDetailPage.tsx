@@ -1,13 +1,41 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { Analisis, CasoPrueba, HistoriaUsuario } from '../types';
-import { CasoCard } from '../components/CasoCard';
 import { Icon } from '../components/Icons';
+import type { IconName } from '../components/Icons';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { PRIORIDAD_LABEL, RIESGO_COLOR, RIESGO_LABEL } from '../components/Badges';
+import type { PlanHoy } from '../components/PlanEjecucion';
+import { PasoCasos } from '../components/historia/PasoCasos';
+import { PasoPlan } from '../components/historia/PasoPlan';
+import { PasoResultados } from '../components/historia/PasoResultados';
+import { guardarPlanHoy, leerPlanHoy } from '../lib/planHoy';
 
-type Tab = 'casos' | 'trazabilidad' | 'documento';
+type Paso = 'documento' | 'casos' | 'plan' | 'resultados';
+const PASOS: Paso[] = ['documento', 'casos', 'plan', 'resultados'];
+
+const INFO_PASO: Record<Paso, { titulo: string; icon: IconName; ayuda: string }> = {
+  documento: {
+    titulo: 'Documento',
+    icon: 'file',
+    ayuda: 'Revisa lo que la aplicación entendió del documento antes de generar las pruebas.',
+  },
+  casos: {
+    titulo: 'Casos de prueba',
+    icon: 'list',
+    ayuda: 'Todos los casos generados. Abre uno para ver sus pasos y el resultado esperado.',
+  },
+  plan: {
+    titulo: 'Plan de hoy',
+    icon: 'clock',
+    ayuda: 'Di cuánto tiempo tienes, elige qué casos vas a probar hoy y ejecútalos uno por uno.',
+  },
+  resultados: {
+    titulo: 'Resultados',
+    icon: 'checkCircle',
+    ayuda: 'Cómo va la ejecución, qué falló y el reporte para compartir.',
+  },
+};
 
 /**
  * Resumen del proyecto. El análisis lo entrega como líneas "Apartado: texto";
@@ -45,24 +73,36 @@ function ResumenProyecto({ resumen }: { resumen: string }) {
     </section>
   );
 }
-const ORDEN_RIESGO = ['CRITICO', 'ALTO', 'MEDIO', 'BAJO'] as const;
 
 export function HistoriaDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
   const [historia, setHistoria] = useState<HistoriaUsuario | null>(null);
   const [analisis, setAnalisis] = useState<Analisis | null>(null);
   const [loading, setLoading] = useState(true);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmRegenerar, setConfirmRegenerar] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [planHoy, setPlanHoy] = useState<PlanHoy | null>(null);
+  // Caso abierto desde el plan o los resultados: se muestra solo, con opción de volver.
+  const [casoDesde, setCasoDesde] = useState<{ caso: CasoPrueba; origen: Paso; n: number } | null>(null);
 
-  const [tab, setTab] = useState<Tab>('casos');
-  const [busqueda, setBusqueda] = useState('');
-  const [filtroRiesgo, setFiltroRiesgo] = useState<string>('');
-  const [filtroEstado, setFiltroEstado] = useState<string>('');
-  const [abiertos, setAbiertos] = useState<Set<string>>(new Set());
+  const pasoParam = params.get('paso') as Paso | null;
+  const paso: Paso = !analisis ? 'documento' : pasoParam && PASOS.includes(pasoParam) ? pasoParam : 'casos';
+
+  function irAPaso(p: Paso) {
+    setCasoDesde(null);
+    setParams(p === 'casos' ? {} : { paso: p }, { replace: true });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  const analisisId = analisis?.id;
+  useEffect(() => {
+    setPlanHoy(analisisId ? leerPlanHoy(analisisId) : null);
+  }, [analisisId]);
 
   async function load() {
     setLoading(true);
@@ -74,7 +114,6 @@ export function HistoriaDetailPage() {
       setAnalisis(full);
     } else {
       setAnalisis(null);
-      setTab('documento');
     }
     setLoading(false);
   }
@@ -86,14 +125,14 @@ export function HistoriaDetailPage() {
 
   async function handleAnalyze() {
     setError(null);
+    setConfirmRegenerar(false);
     setAnalyzing(true);
     try {
       const { data } = await api.post<Analisis>(`/historias/${id}/analizar`);
       setAnalisis(data);
-      setAbiertos(new Set());
-      setTab('casos');
+      irAPaso('casos');
     } catch (err: any) {
-      setError(err?.response?.data?.message || 'No fue posible generar el análisis.');
+      setError(err?.response?.data?.message || 'No fue posible generar los casos de prueba.');
     } finally {
       setAnalyzing(false);
     }
@@ -112,9 +151,28 @@ export function HistoriaDetailPage() {
     }
   }
 
+  function cambiarPlanHoy(plan: PlanHoy | null) {
+    setPlanHoy(plan);
+    if (analisis) guardarPlanHoy(analisis.id, plan);
+  }
+
   function handleCasoUpdated(updated: CasoPrueba) {
     if (!analisis) return;
+    const anterior = analisis.casos.find((c) => c.id === updated.id);
     setAnalisis({ ...analisis, casos: analisis.casos.map((c) => (c.id === updated.id ? updated : c)) });
+    // Avance del plan de hoy: cuenta cuando cambia el resultado de un caso del plan.
+    if (planHoy && planHoy.ids.includes(updated.id) && anterior?.resultado_ejecucion !== updated.resultado_ejecucion) {
+      const hechos = planHoy.hechos.filter((x) => x !== updated.id);
+      if (updated.resultado_ejecucion !== 'PENDIENTE') hechos.push(updated.id);
+      cambiarPlanHoy({ ...planHoy, hechos });
+    }
+  }
+
+  function abrirCasoDesde(origen: Paso) {
+    return (c: CasoPrueba) => {
+      setCasoDesde({ caso: c, origen, n: Date.now() });
+      window.scrollTo({ top: 0 });
+    };
   }
 
   async function handleExport(tipo: 'csv' | 'pdf') {
@@ -128,32 +186,6 @@ export function HistoriaDetailPage() {
     window.URL.revokeObjectURL(url);
   }
 
-  const casos = analisis?.casos ?? [];
-  const conteoRiesgo = useMemo(() => {
-    const c: Record<string, number> = {};
-    casos.forEach((x) => (c[x.riesgo] = (c[x.riesgo] ?? 0) + 1));
-    return c;
-  }, [casos]);
-
-  const casosFiltrados = useMemo(() => {
-    const q = busqueda.trim().toLowerCase();
-    return casos.filter(
-      (c) =>
-        (!filtroRiesgo || c.riesgo === filtroRiesgo) &&
-        (!filtroEstado || c.resultado_ejecucion === filtroEstado) &&
-        (!q || `${c.codigo} ${c.nombre} ${c.objetivo}`.toLowerCase().includes(q)),
-    );
-  }, [casos, busqueda, filtroRiesgo, filtroEstado]);
-
-  const toggle = (casoId: string) =>
-    setAbiertos((prev) => {
-      const n = new Set(prev);
-      if (n.has(casoId)) n.delete(casoId);
-      else n.add(casoId);
-      return n;
-    });
-  const todosAbiertos = casosFiltrados.length > 0 && casosFiltrados.every((c) => abiertos.has(c.id));
-
   if (loading) {
     return (
       <div className="page">
@@ -164,11 +196,26 @@ export function HistoriaDetailPage() {
   }
   if (!historia) return <div className="page">No se encontró la Historia de Usuario.</div>;
 
+  const casos = analisis?.casos ?? [];
   const ejecutados = casos.filter((c) => c.resultado_ejecucion !== 'PENDIENTE').length;
-  const aprobados = casos.filter((c) => c.resultado_ejecucion === 'APROBADO').length;
-  const fallidos = casos.filter((c) => c.resultado_ejecucion === 'FALLIDO').length;
-  const altoCritico = (conteoRiesgo.CRITICO ?? 0) + (conteoRiesgo.ALTO ?? 0);
-  const automatizables = casos.filter((c) => c.automatizable === 'si').length;
+  const pctEjecutado = casos.length ? Math.round((ejecutados / casos.length) * 100) : 0;
+  const criticos = casos.filter((c) => c.riesgo === 'CRITICO').length;
+
+  const estadoPaso: Record<Paso, string> = {
+    documento: analisis ? 'Revisado' : 'Empieza aquí',
+    casos: analisis ? `${casos.length} casos` : 'Pendiente',
+    plan: !analisis
+      ? 'Pendiente'
+      : !planHoy
+        ? 'Sin plan aún'
+        : planHoy.cerrado
+          ? 'Terminado por hoy'
+          : `${planHoy.hechos.length} de ${planHoy.ids.length} hoy`,
+    resultados: analisis ? `${pctEjecutado} % ejecutado` : 'Pendiente',
+  };
+
+  const indice = PASOS.indexOf(paso);
+  const siguiente = PASOS[indice + 1];
 
   return (
     <div className="page">
@@ -188,29 +235,49 @@ export function HistoriaDetailPage() {
                 <Icon name="zap" size={14} /> Prioridad de negocio: {historia.prioridad_negocio}
               </span>
             )}
-            {historia.archivo_nombre && (
-              <span className="meta">
-                <Icon name="file" size={14} /> {historia.archivo_nombre}
-              </span>
-            )}
             {analisis && (
               <span className="meta">
-                <Icon name="clock" size={14} /> Analizado el{' '}
+                <Icon name="clock" size={14} /> Casos generados el{' '}
                 {new Date(analisis.created_at).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })}
               </span>
             )}
           </div>
         </div>
         <div className="detail-actions">
+          {analisis && (
+            <button className="btn btn-ghost btn-sm" onClick={() => setConfirmRegenerar(true)} disabled={analyzing}>
+              {analyzing ? <span className="spinner" /> : <Icon name="sparkles" size={15} />}
+              {analyzing ? 'Generando…' : 'Volver a generar'}
+            </button>
+          )}
           <button className="icon-btn icon-btn-danger icon-btn-bordered" onClick={() => setConfirmDelete(true)} title="Eliminar Historia">
             <Icon name="trash" size={17} />
           </button>
-          <button className="btn btn-primary" onClick={handleAnalyze} disabled={analyzing}>
-            {analyzing ? <span className="spinner" /> : <Icon name="sparkles" size={16} />}
-            {analyzing ? 'Analizando documento…' : analisis ? 'Volver a analizar' : 'Analizar con IA'}
-          </button>
         </div>
       </header>
+
+      <nav className="pasos" aria-label="Pasos de la Historia de Usuario">
+        {PASOS.map((p, i) => {
+          const activo = p === paso && !casoDesde;
+          const bloqueado = !analisis && p !== 'documento';
+          return (
+            <button
+              key={p}
+              className={`paso ${activo ? 'paso-on' : ''} ${analisis && i < indice ? 'paso-hecho' : ''}`}
+              onClick={() => irAPaso(p)}
+              disabled={bloqueado}
+              aria-current={activo ? 'step' : undefined}
+              title={bloqueado ? 'Primero genera los casos de prueba' : undefined}
+            >
+              <span className="paso-num">{i + 1}</span>
+              <span className="paso-text">
+                <span className="paso-titulo">{INFO_PASO[p].titulo}</span>
+                <span className="paso-estado">{estadoPaso[p]}</span>
+              </span>
+            </button>
+          );
+        })}
+      </nav>
 
       {error && (
         <div className="alert alert-error">
@@ -219,229 +286,144 @@ export function HistoriaDetailPage() {
         </div>
       )}
 
-      {analisis ? (
+      {casoDesde ? (
         <>
-          <div className="kpi-grid kpi-grid-compact">
-            <div className="kpi">
-              <div className="kpi-icon">
-                <Icon name="list" size={20} />
-              </div>
-              <div className="kpi-body">
-                <span className="kpi-label">Casos de prueba</span>
-                <span className="kpi-value">{casos.length}</span>
-                <span className="kpi-hint">{automatizables} automatizables</span>
-              </div>
-            </div>
-            <div className="kpi kpi-danger">
-              <div className="kpi-icon">
-                <Icon name="alert" size={20} />
-              </div>
-              <div className="kpi-body">
-                <span className="kpi-label">Riesgo alto o crítico</span>
-                <span className="kpi-value">{altoCritico}</span>
-                <span className="kpi-hint">{conteoRiesgo.CRITICO ?? 0} críticos</span>
-              </div>
-            </div>
-            <div className="kpi">
-              <div className="kpi-icon">
-                <Icon name="clock" size={20} />
-              </div>
-              <div className="kpi-body">
-                <span className="kpi-label">Esfuerzo estimado</span>
-                <span className="kpi-value">{(analisis.tiempo_estimado_total_minutos / 60).toFixed(1)} h</span>
-                <span className="kpi-hint">{analisis.tiempo_estimado_total_minutos} minutos</span>
-              </div>
-            </div>
-            <div className="kpi">
-              <div className="kpi-icon">
-                <Icon name="checkCircle" size={20} />
-              </div>
-              <div className="kpi-body">
-                <span className="kpi-label">Ejecución</span>
-                <span className="kpi-value">
-                  {ejecutados}/{casos.length}
-                </span>
-                <span className="kpi-hint">
-                  {aprobados} aprobados · {fallidos} fallidos
-                </span>
-              </div>
-            </div>
+          <div className="desde-plan">
+            <button className="btn btn-ghost btn-sm" onClick={() => irAPaso(casoDesde.origen)}>
+              <Icon name="arrowLeft" size={15} /> Volver a {INFO_PASO[casoDesde.origen].titulo.toLowerCase()}
+            </button>
+            <button className="link-btn" onClick={() => irAPaso('casos')}>
+              Ver todos los casos
+            </button>
           </div>
-
-          <ResumenProyecto resumen={analisis.resumen} />
+          <PasoCasos key={casoDesde.n} casos={casos} onCasoUpdated={handleCasoUpdated} casoInicial={casoDesde.caso} />
         </>
       ) : (
-        <div className="card empty-state">
-          <div className="empty-icon">
-            <Icon name="sparkles" size={28} />
+        <>
+          <div className="paso-intro">
+            <h2>
+              <span className="paso-intro-num">{indice + 1}</span> {INFO_PASO[paso].titulo}
+            </h2>
+            <p>{INFO_PASO[paso].ayuda}</p>
           </div>
-          <h3>Listo para analizar</h3>
-          <p>Genera los casos de prueba, el análisis de riesgo y la matriz de trazabilidad a partir del documento.</p>
-          <button className="btn btn-primary" onClick={handleAnalyze} disabled={analyzing}>
-            {analyzing ? <span className="spinner" /> : <Icon name="sparkles" size={16} />}
-            {analyzing ? 'Analizando documento…' : 'Analizar con IA'}
-          </button>
-        </div>
-      )}
 
-      <div className="tabs" role="tablist">
-        {analisis && (
-          <>
-            <button role="tab" aria-selected={tab === 'casos'} className={tab === 'casos' ? 'tab tab-on' : 'tab'} onClick={() => setTab('casos')}>
-              <Icon name="list" size={16} /> Casos de prueba <span className="tab-count">{casos.length}</span>
-            </button>
-            <button
-              role="tab"
-              aria-selected={tab === 'trazabilidad'}
-              className={tab === 'trazabilidad' ? 'tab tab-on' : 'tab'}
-              onClick={() => setTab('trazabilidad')}
-            >
-              <Icon name="table" size={16} /> Matriz de trazabilidad
-            </button>
-          </>
-        )}
-        <button
-          role="tab"
-          aria-selected={tab === 'documento'}
-          className={tab === 'documento' ? 'tab tab-on' : 'tab'}
-          onClick={() => setTab('documento')}
-        >
-          <Icon name="file" size={16} /> Información del documento
-        </button>
-        {analisis && tab !== 'documento' && (
-          <div className="tabs-actions">
-            <button className="btn btn-ghost btn-sm" onClick={() => handleExport('csv')}>
-              <Icon name="download" size={15} /> CSV
-            </button>
-            <button className="btn btn-ghost btn-sm" onClick={() => handleExport('pdf')}>
-              <Icon name="download" size={15} /> PDF
-            </button>
-          </div>
-        )}
-      </div>
+          {paso === 'documento' && (
+            <>
+              {!analisis && (
+                <div className="card cta-card">
+                  <div className="empty-icon">
+                    <Icon name="sparkles" size={26} />
+                  </div>
+                  <div className="cta-text">
+                    <h3>Siguiente: generar los casos de prueba</h3>
+                    <p>Si la información de abajo es correcta, genera los casos, su riesgo y la matriz de trazabilidad.</p>
+                  </div>
+                  <button className="btn btn-primary btn-lg" onClick={handleAnalyze} disabled={analyzing}>
+                    {analyzing ? <span className="spinner" /> : <Icon name="sparkles" size={16} />}
+                    {analyzing ? 'Generando casos…' : 'Generar casos de prueba'}
+                  </button>
+                </div>
+              )}
 
-      {analisis && tab === 'casos' && (
-        <section>
-          <div className="case-toolbar">
-            <div className="search">
-              <Icon name="search" size={16} />
-              <input
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-                placeholder="Buscar caso por código, nombre u objetivo…"
-                aria-label="Buscar casos"
-              />
-            </div>
-            <div className="chips" role="group" aria-label="Filtrar por riesgo">
-              <button className={`chip ${filtroRiesgo === '' ? 'chip-on' : ''}`} onClick={() => setFiltroRiesgo('')}>
-                Todos <span>{casos.length}</span>
+              {analisis && (
+                <div className="stat-row">
+                  <div className="stat">
+                    <strong>{casos.length}</strong>
+                    <span>casos de prueba</span>
+                  </div>
+                  <div className="stat stat-danger">
+                    <strong>{criticos}</strong>
+                    <span>de riesgo crítico</span>
+                  </div>
+                  <div className="stat">
+                    <strong>{(analisis.tiempo_estimado_total_minutos / 60).toFixed(1)} h</strong>
+                    <span>para ejecutarlos todos</span>
+                  </div>
+                  <div className="stat">
+                    <strong>{pctEjecutado} %</strong>
+                    <span>ya ejecutado</span>
+                  </div>
+                </div>
+              )}
+
+              {analisis && <ResumenProyecto resumen={analisis.resumen} />}
+
+              <section className="card doc-info">
+                <h3 className="card-title">Lo que se extrajo del documento</h3>
+                <dl>
+                  <div>
+                    <dt>Módulo</dt>
+                    <dd>{historia.modulo}</dd>
+                  </div>
+                  <div>
+                    <dt>Historia de Usuario</dt>
+                    <dd>{historia.descripcion}</dd>
+                  </div>
+                  <div>
+                    <dt>Criterios de aceptación detectados</dt>
+                    <dd className="pre">{historia.criterios_aceptacion}</dd>
+                  </div>
+                  {historia.archivo_nombre && (
+                    <div>
+                      <dt>Documento de soporte</dt>
+                      <dd>
+                        <span className="file-chip">
+                          <Icon name="file" size={14} /> {historia.archivo_nombre}
+                        </span>
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              </section>
+            </>
+          )}
+
+          {analisis && paso === 'casos' && <PasoCasos casos={casos} onCasoUpdated={handleCasoUpdated} />}
+
+          {analisis && paso === 'plan' && (
+            <PasoPlan
+              key={analisis.id}
+              titulo={historia.titulo}
+              casos={casos}
+              planHoy={planHoy}
+              onPlanChange={cambiarPlanHoy}
+              onCasoUpdated={handleCasoUpdated}
+              onAbrirCaso={abrirCasoDesde('plan')}
+              onVerResultados={() => irAPaso('resultados')}
+            />
+          )}
+
+          {analisis && paso === 'resultados' && (
+            <PasoResultados analisis={analisis} onExport={handleExport} onAbrirCaso={abrirCasoDesde('resultados')} />
+          )}
+
+          {analisis && siguiente && (
+            <div className="paso-siguiente">
+              <button className="btn btn-ghost" onClick={() => irAPaso(siguiente)}>
+                Siguiente paso: {INFO_PASO[siguiente].titulo} <Icon name="chevronRight" size={16} />
               </button>
-              {ORDEN_RIESGO.map((r) => (
-                <button
-                  key={r}
-                  className={`chip ${filtroRiesgo === r ? 'chip-on' : ''}`}
-                  onClick={() => setFiltroRiesgo(filtroRiesgo === r ? '' : r)}
-                  disabled={!conteoRiesgo[r]}
-                >
-                  <span className="pill-dot" style={{ background: RIESGO_COLOR[r] }} />
-                  {RIESGO_LABEL[r]} <span>{conteoRiesgo[r] ?? 0}</span>
-                </button>
-              ))}
-            </div>
-            <select className="select-sm" value={filtroEstado} onChange={(e) => setFiltroEstado(e.target.value)} aria-label="Filtrar por estado">
-              <option value="">Todos los estados</option>
-              <option value="PENDIENTE">Pendientes</option>
-              <option value="APROBADO">Aprobados</option>
-              <option value="FALLIDO">Fallidos</option>
-            </select>
-            <button
-              className="link-btn"
-              onClick={() => setAbiertos(todosAbiertos ? new Set() : new Set(casosFiltrados.map((c) => c.id)))}
-            >
-              {todosAbiertos ? 'Contraer todos' : 'Expandir todos'}
-            </button>
-          </div>
-
-          {casosFiltrados.length === 0 ? (
-            <div className="empty-state empty-state-sm card">
-              <p>No hay casos que coincidan con los filtros.</p>
-            </div>
-          ) : (
-            <div className="case-list">
-              {casosFiltrados.map((c) => (
-                <CasoCard key={c.id} caso={c} onUpdated={handleCasoUpdated} expanded={abiertos.has(c.id)} onToggle={() => toggle(c.id)} />
-              ))}
             </div>
           )}
-        </section>
-      )}
-
-      {analisis && tab === 'trazabilidad' && (
-        <section className="card card-flush">
-          <table className="data-table data-table-wrap">
-            <thead>
-              <tr>
-                <th style={{ width: '48%' }}>Criterio de aceptación / requisito</th>
-                <th>Escenario</th>
-                <th>Caso</th>
-                <th>Prioridad</th>
-              </tr>
-            </thead>
-            <tbody>
-              {analisis.trazabilidad.map((t) => (
-                <tr key={t.id}>
-                  <td className="small">{t.criterio_aceptacion}</td>
-                  <td>
-                    <span className="tag">{t.escenario}</span>
-                  </td>
-                  <td className="nowrap">
-                    <strong>{t.caso_prueba_codigo}</strong>
-                  </td>
-                  <td>{PRIORIDAD_LABEL[t.prioridad] ?? t.prioridad}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      )}
-
-      {tab === 'documento' && (
-        <section className="card doc-info">
-          <dl>
-            <div>
-              <dt>Módulo</dt>
-              <dd>{historia.modulo}</dd>
-            </div>
-            <div>
-              <dt>Historia de Usuario</dt>
-              <dd>{historia.descripcion}</dd>
-            </div>
-            <div>
-              <dt>Criterios de aceptación detectados</dt>
-              <dd className="pre">{historia.criterios_aceptacion}</dd>
-            </div>
-            {historia.archivo_nombre && (
-              <div>
-                <dt>Documento de soporte</dt>
-                <dd>
-                  <span className="file-chip">
-                    <Icon name="file" size={14} /> {historia.archivo_nombre}
-                  </span>
-                </dd>
-              </div>
-            )}
-          </dl>
-        </section>
+        </>
       )}
 
       <ConfirmDialog
         open={confirmDelete}
         title="Eliminar Historia de Usuario"
-        message={`Se eliminará "${historia.titulo}" junto con sus análisis y casos de prueba. Esta acción no se puede deshacer.`}
+        message={`Se eliminará "${historia.titulo}" junto con sus casos de prueba. Esta acción no se puede deshacer.`}
         confirmLabel="Eliminar"
         busy={deleting}
         onConfirm={handleDelete}
         onCancel={() => setConfirmDelete(false)}
+      />
+      <ConfirmDialog
+        open={confirmRegenerar}
+        title="Volver a generar los casos"
+        message="Se creará un análisis nuevo a partir del documento. Los resultados marcados (aprobado / fallido) y el plan de hoy empiezan de cero."
+        confirmLabel="Generar de nuevo"
+        busy={analyzing}
+        onConfirm={handleAnalyze}
+        onCancel={() => setConfirmRegenerar(false)}
       />
     </div>
   );
