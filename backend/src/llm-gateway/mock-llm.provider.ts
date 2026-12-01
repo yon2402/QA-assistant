@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { parsearAnalisisFuncional } from '../historias/af-parser';
+import { casosDesdeAnalisisFuncional, resumenAnalisisFuncional } from './af-casos';
 import {
   GeneratedCase,
   GeneratedScenario,
@@ -134,8 +136,15 @@ export class MockLlmProvider implements LlmProvider {
     prioridadNegocio?: string | null;
     contexto?: string | null;
     fueraDeAlcance?: string[];
+    documento?: string | null;
   }): Promise<LlmAnalysisResult> {
     const { titulo, descripcion, modulo, criteriosAceptacion } = input;
+
+    // Documento de Análisis Funcional (casos de uso, RF, RN, flujos de excepción).
+    const af = input.documento ? parsearAnalisisFuncional(input.documento) : null;
+    if (af && (af.casosUso.length || af.reglas.length || af.requisitos.length)) {
+      return this.analizarDocumentoFuncional(input, af);
+    }
 
     const { criterios, datosSugeridos } = this.estructurarCriterios(criteriosAceptacion);
     const narrativa = this.analizarNarrativa(descripcion);
@@ -173,6 +182,53 @@ export class MockLlmProvider implements LlmProvider {
     }));
 
     return { resumen, escenarios, casos, trazabilidad, tiempoEstimadoTotalMinutos };
+  }
+
+  /**
+   * Casos para un documento de Análisis Funcional: flujos de cada caso de
+   * uso, validaciones, excepciones, cancelaciones, permisos, requisitos y
+   * reglas de negocio, con el mismo cálculo de riesgo que el resto.
+   */
+  private analizarDocumentoFuncional(
+    input: { titulo: string; descripcion: string; modulo: string; prioridadNegocio?: string | null },
+    af: NonNullable<ReturnType<typeof parsearAnalisisFuncional>>,
+  ): LlmAnalysisResult {
+    const modulo = af.modulo ?? input.modulo;
+    const rol = af.actores.find((a) => /(usuario|operador|administrador|analista|supervisor|cliente)/i.test(a)) ?? 'usuario autorizado';
+    const ctx: Contexto = {
+      titulo: input.titulo,
+      modulo,
+      rol: rol.toLowerCase(),
+      accion: null,
+      beneficio: null,
+      prioridadNegocio: input.prioridadNegocio?.trim() || null,
+      datosSugeridos: [],
+    };
+
+    const borradores: Borrador[] = casosDesdeAnalisisFuncional(af);
+    const casos = borradores.map((b, i) => this.materializar(b, i + 1, ctx));
+    const tiempoEstimadoTotalMinutos = casos.reduce((s, c) => s + c.tiempoEstimadoMinutos, 0);
+
+    const criticos = casos.filter((c) => c.riesgo === 'CRITICO').length;
+    const altos = casos.filter((c) => c.riesgo === 'ALTO').length;
+    const resumen = [
+      ...resumenAnalisisFuncional(af),
+      `Cobertura: ${casos.length} casos de prueba (${criticos} de riesgo crítico y ${altos} de riesgo alto) derivados de ${af.casosUso.length} casos de uso, ${af.requisitos.length} requisitos y ${af.reglas.length} reglas de negocio.`,
+    ].join('\n');
+
+    const tiposUsados = Array.from(new Set(casos.map((c) => c.escenarioTipo)));
+    return {
+      resumen,
+      escenarios: tiposUsados.map((tipo) => ({ tipo, descripcion: this.descripcionPorTipo(tipo, modulo) })),
+      casos,
+      trazabilidad: casos.map((c) => ({
+        criterioAceptacion: c.criterioAceptacionRelacionado,
+        escenario: c.escenarioTipo,
+        casoPruebaCodigo: c.codigo,
+        prioridad: c.prioridad,
+      })),
+      tiempoEstimadoTotalMinutos,
+    };
   }
 
   // ------------------------------------------------------------------
@@ -350,7 +406,9 @@ export class MockLlmProvider implements LlmProvider {
     { patron: /contraseña|credencial|token|inicio\s+de\s+sesi[óo]n|iniciar?\s+sesi[óo]n|sesi[óo]n\s+(iniciada|expira)/i, nivel: 3, motivo: 'involucra credenciales o el manejo de la sesión' },
     { patron: /de\s+otros?\s+(pacientes?|usuarios?|m[ée]dicos?|clientes?)|ajen[ao]s?|autoriza|permis|deniega|sin\s+revelar|m[íi]nimo\s+privilegio/i, nivel: 3, motivo: 'afecta el control de acceso y la confidencialidad' },
     { patron: /perder(se)?|p[ée]rdida|duplic|doble\s+reserva|at[óo]mic|integridad|inconsisten/i, nivel: 3, motivo: 'puede causar pérdida o duplicación de información' },
-    { patron: /auditor[íi]a|trazabilidad|bit[áa]cora/i, nivel: 2, motivo: 'afecta la trazabilidad y el cumplimiento normativo' },
+    { patron: /no\s+se\s+pueden?\s+reversar|irreversible|cambios\s+son\s+permanentes/i, nivel: 3, motivo: 'la operación no se puede reversar' },
+    { patron: /sincroniz|certific|nodos?\b/i, nivel: 3, motivo: 'afecta la información aplicada en los puntos de operación (nodos)' },
+    { patron: /auditor[íi]a|trazabilidad|bit[áa]cora|hist[óo]ric/i, nivel: 2, motivo: 'afecta la trazabilidad y el cumplimiento normativo' },
     { patron: /disponib|cupo|horario|stock|inventario|existencias/i, nivel: 2, motivo: 'afecta la asignación de recursos (cupos, horarios o existencias)' },
     { patron: /reserv|cancel|reprogram|registr|guard|crea|modific|elimin|bloque|actualiz/i, nivel: 2, motivo: 'modifica información del negocio' },
     { patron: /correo|notificaci|e-?mail|sms/i, nivel: 2, motivo: 'afecta la comunicación con el usuario' },
@@ -364,7 +422,9 @@ export class MockLlmProvider implements LlmProvider {
     { patron: /correo|notificaci|e-?mail|sms|pasarela|servicio\s+externo|api\s+externa|proveedor/i, nivel: 3, motivo: 'dependencia de un servicio externo' },
     { patron: /\d+\s*(horas?|minutos?|d[íi]as?)|anticipaci|plazo|expira|vence|fechas?\s+anterior/i, nivel: 3, motivo: 'lógica dependiente de fechas, horas o plazos' },
     { patron: /\d+\s*(intentos|caracteres|%)|m[áa]ximo|m[íi]nimo|l[íi]mite/i, nivel: 3, motivo: 'valores límite, donde se concentran los defectos de implementación' },
-    { patron: /estados?\s+posibles|transici[óo]n|cambios?\s+de\s+estado/i, nivel: 2, motivo: 'múltiples estados y transiciones' },
+    { patron: /conectividad|conexi[óo]n|nodos?\b|sincroniz/i, nivel: 3, motivo: 'comunicación con componentes remotos (red y nodos)' },
+    { patron: /vigencia|solap|turno|fecha\s+y\s+hora|hora\s+actual/i, nivel: 3, motivo: 'lógica de fechas, vigencias o turnos' },
+    { patron: /estados?\s+posibles|transici[óo]n|cambios?\s+de\s+estado|aprobaci[óo]n|aprobar|certificar/i, nivel: 2, motivo: 'flujo con varios estados (registro, aprobación, certificación)' },
     { patron: /contraseña|credencial|inicio\s+de\s+sesi[óo]n|iniciar?\s+sesi[óo]n|sesi[óo]n\s+iniciada/i, nivel: 2, motivo: 'flujo de autenticación con varias rutas de acceso' },
     { patron: /cumpl\w*\s+(las\s+)?(mismas\s+)?reglas|reglas\s+de\s+negocio|valida\s+nuevamente/i, nivel: 2, motivo: 'combina varias reglas de negocio en una misma operación' },
     { patron: /zona\s+horaria/i, nivel: 2, motivo: 'conversión de zonas horarias entre cliente y servidor' },

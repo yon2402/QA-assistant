@@ -103,9 +103,22 @@ export function CasoCard({
               <h5>Pasos</h5>
               {pasos.length > 1 ? (
                 <ol className="steps">
-                  {pasos.map((p, i) => (
-                    <li key={i}>{p}</li>
-                  ))}
+                  {pasos.map((p, i) => {
+                    // "Acción → Resultado esperado": el resultado se muestra debajo de la acción.
+                    const corte = p.indexOf(' → ');
+                    const accion = corte > 0 ? p.slice(0, corte) : p;
+                    const esperado = corte > 0 ? p.slice(corte + 3).replace(/\.$/, '') : null;
+                    return (
+                      <li key={i}>
+                        <span className="step-accion">{accion.replace(/\.$/, '')}</span>
+                        {esperado && (
+                          <span className="step-esperado">
+                            <Icon name="check" size={13} /> {esperado}
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ol>
               ) : (
                 <p>{caso.pasos}</p>

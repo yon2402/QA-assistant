@@ -23,6 +23,20 @@ Se implementó el **flujo principal de extremo a extremo**:
   justificados, recomendación de automatización, y matriz de trazabilidad.
 - Edición manual de cualquier artefacto generado antes de exportarlo, y registro
   manual del resultado de ejecución de un caso (pendiente/aprobado/fallido).
+- **Documentos de análisis funcional**: además de Historias de Usuario, reconoce
+  documentos con casos de uso (CU-xxx), requisitos funcionales, reglas de negocio,
+  flujos de excepción (FE-xxx) y tablas de validaciones, aunque vengan de un PDF
+  con encabezados de página repetidos. Cada caso de uso se divide en escenarios
+  y cada paso queda como "acción → resultado esperado". Se aplican 12 técnicas:
+  escenarios y ciclo completo entre casos de uso, excepciones, permisos,
+  combinaciones de opciones, valores inválidos, solapamiento de fechas, notas,
+  confirmaciones y mensajes, concurrencia, auditoría y brechas del documento.
+  Ejemplo sintético para probar: `docs/ejemplos/AF_Demo_Precios_Parqueaderos.txt`.
+- **Vista guiada por pasos** de cada historia: Documento → Casos de prueba →
+  Plan de hoy → Resultados, más una Guía rápida en el menú.
+- **Plan de hoy**: elige niveles de riesgo y tiempo disponible, decide qué casos
+  entran, ejecútalos uno por uno y cierra con "Terminar por hoy", que arma el
+  resumen del día (aprobados, fallidos y pendientes) listo para copiar.
 - Exportación de resultados a CSV y PDF.
 - Dashboard con métricas básicas (historias, análisis, casos, riesgo alto/crítico,
   distribución por prioridad, tiempo estimado total), filtrable por una sola

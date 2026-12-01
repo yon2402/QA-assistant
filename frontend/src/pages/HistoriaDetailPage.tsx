@@ -130,6 +130,9 @@ export function HistoriaDetailPage() {
     try {
       const { data } = await api.post<Analisis>(`/historias/${id}/analizar`);
       setAnalisis(data);
+      // El análisis puede volver a leer el documento y completar módulo y criterios.
+      const { data: h } = await api.get<HistoriaUsuario>(`/historias/${id}`);
+      setHistoria(h);
       irAPaso('casos');
     } catch (err: any) {
       setError(err?.response?.data?.message || 'No fue posible generar los casos de prueba.');

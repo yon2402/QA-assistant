@@ -1,0 +1,262 @@
+EMPRESA DEMO S.A.S. (FICTICIA)
+DOCUMENTO DE ANALISIS FUNCIONAL - DATOS SINTETICOS PARA DEMOSTRACION
+Nombre: GESTION DE PRECIOS
+Productos Impactados: PARKING PLUS
+Módulo: PRECIOS
+Versión 1.0
+
+1. INTRODUCCIÓN
+El documento describe la funcionalidad de administración y publicación de precios de una red ficticia de parqueaderos, gestionados desde una oficina central.
+1.1 Alcance
+El sistema permitirá:
+• Consultar los precios vigentes de cada sede por tipo de vehículo.
+• Crear los precios de una sede nueva para carros, motos y bicicletas.
+• Cambiar los precios de una sede de acuerdo con la tarifa aprobada.
+• Publicar los precios en todas las cajas de pago de la sede.
+• Consultar el histórico de precios de años anteriores.
+
+2. REQUISITOS FUNCIONALES
+1. Permitir el registro de precios por tipo (carro, moto, bicicleta, mensualidad, recargo nocturno).
+2. Publicar los precios desde la oficina central a las cajas de pago de cada sede.
+3. Validar la conexión con las cajas de pago antes de publicar cambios.
+4. Registrar el histórico de precios en la tabla HISTO_PRECIO.
+5. Garantizar que no existan conflictos de vigencia entre precios nuevos y anteriores.
+
+3. REGLAS DE NEGOCIO.
+Id Regla de negocio
+1 Los precios deben tener un rango de vigencia definido (inicio y fin).
+2 Los precios no deben solaparse en el mismo rango de fechas.
+3 Solo el coordinador de precios puede aprobar cambios de precios.
+4 El sistema debe registrar la fecha y usuario que realiza cada modificación.
+5 Los cambios deben aplicarse a todas las cajas de pago de la sede de manera uniforme.
+6 Los precios no se consideran vigentes hasta que sean publicados en las cajas.
+7 Los valores deben cumplir con los límites máximos definidos por la alcaldía.
+
+5. CASOS DE USO
+5.3 Especificación de casos de uso
+5.3.1 CU-001- Consultar precios
+Id:
+CU-001 Nombre: Consultar precios
+Descripción Permite al usuario visualizar los precios vigentes de una sede.
+Precondición El usuario debe estar autenticado y contar con los privilegios para
+ingresar al módulo de precios
+Post condición Se despliegan los precios vigentes de la sede seleccionada.
+Actores Usuario Autorizado
+Parking Plus Complejidad Baja
+Flujos alternos
+Flujos de Excepción 5.4.1 FE-001- No se encontraron precios
+Pasos Actor Actividad
+1 Usuario
+Autorizado
+Usuario ingresa al módulo de administración y selecciona la opción de
+precios.
+2 Parking Plus Sistema despliega las sedes disponibles
+3 Usuario
+Autorizado Usuario establece la sede y da clic en el botón consultar
+4 Parking Plus
+Sistema muestra los precios vigentes por tipo de vehículo para la sede
+seleccionada
+5 Parking Plus Fin caso de uso
+
+5.3.2 CU-002 – Crear precios
+Id:
+CU-002 Nombre: Crear precios
+Descripción
+Permite registrar los precios de una sede nueva por primera vez.
+Permite actualizar los precios registrados si presentan algún error antes de aprobarlos.
+Permite aprobar los precios registrados.
+Precondición
+El usuario debe estar autenticado y contar con los privilegios para
+ingresar al módulo de precios
+La fecha de inicio debe ser superior a la fecha actual del sistema
+Post condición Los precios quedan registrados en el sistema e inhabilita los campos de
+precios si ya existen.
+Actores Usuario Autorizado
+Parking Plus Complejidad Alta
+Flujos alternos
+Flujos de Excepción 5.4.3 FE-003- Error en los datos ingresados
+Pasos Actor Actividad
+1 Usuario
+Autorizado
+Usuario ingresa al módulo de administración y selecciona la opción de
+precios.
+2 Usuario
+autorizado Usuario selecciona la opción crear.
+3 Parking Plus Sistema despliega las sedes disponibles para crear los precios
+4 Usuario
+autorizado Usuario establece la sede y da clic en el botón iniciar
+5 Usuario
+autorizado
+Selecciona los tipos que aplican para la sede habilitando cada casilla e
+ingresa los valores de carro, moto, bicicleta y recargo nocturno.
+6 Parking Plus
+De acuerdo con los tipos habilitados el sistema muestra los campos
+correspondientes
+Precio Carro
+Precio Carro + Recargo nocturno
+Precio Carro + Recargo nocturno, Precio Moto
+Precio Carro + Recargo nocturno, Precio Moto, Precio Bicicleta
+7 Usuario
+Autorizado Registra los valores de cada precio para la sede
+8 Parking Plus
+Sistema valida los datos ingresados
+Confirmación
+¿Está seguro de continuar?
+Si continua con el proceso estos no se pueden reversar
+Acompañado del botón <<Guardar>> que registra la información y el botón
+<<Cancelar>> que no efectúa ningún cambio y retorna a la opción crear
+9 Usuario
+autorizado Continua el proceso
+10 Parking Plus
+Sistema registra los precios y muestra mensaje de alerta o notificación
+¡Confirmación Exitosa!
+¡Los precios se han registrado correctamente!
+Acompañado del botón <<Aceptar>> que redirecciona a la opción de crear
+11 Parking Plus
+Al dar clic en el botón <<Actualizar>>
+Confirmación
+¿Está seguro de actualizar los precios?
+Acompañado del botón <<Continuar>> y el botón <<Cancelar>> que no efectúa
+ningún cambio y retorna a la opción crear
+12 Usuario
+autorizado Continua el proceso
+13 Parking Plus
+Sistema actualiza los precios y muestra mensaje de alerta o notificación
+¡Los precios se han actualizado correctamente!
+14 Parking Plus
+Al dar clic en el botón <<Aprobar>>
+Confirmación
+¿Está seguro de aprobar los precios registrados para la sede?
+Acompañado del botón <<Si>> y el botón <<No>> que no aplica el proceso de
+aprobación
+15 Usuario
+autorizado Continua el proceso
+16 Parking Plus
+Muestra mensaje de alerta o notificación
+¡Los precios se han aprobado correctamente!
+Acompañado del botón <<Aceptar>> que redirecciona a la opción de publicar
+17 Parking Plus Fin caso de uso
+VALIDACIONES Y CONDICIONES ADICIONALES
+Campo Validación Observación
+Botón Aprobar
+Debe validar que ya exista un registro de precios guardado para la sede.
+
+5.3.3 CU-003 – Cambio de precios
+Id:
+CU-003 Nombre: Cambio de precios
+Descripción
+Permite cambiar los precios actuales por los nuevos precios aprobados.
+Permite editar los precios registrados por error que aún no están vigentes.
+Precondición
+El usuario debe estar autenticado y contar con los privilegios para
+ingresar al módulo de precios.
+Post condición
+Los precios quedan programados para el cambio con la nueva fecha de vigencia.
+Actores Usuario Autorizado
+Parking Plus Complejidad Alta
+Flujos alternos
+Flujos de Excepción 5.4.1 FE-001- No se encontraron precios
+5.4.3 FE-003- Error en los datos ingresados
+Pasos Actor Actividad
+1 Usuario
+Autorizado
+Usuario ingresa al módulo de administración y selecciona la opción de
+precios.
+2 Usuario
+autorizado Usuario selecciona cambio de precios.
+3 Parking Plus Sistema despliega las sedes disponibles para cambiar los precios
+4 Usuario
+autorizado Usuario establece la sede y da clic en el botón iniciar
+5 Parking Plus
+Muestra los precios vigentes y permite ingresar los nuevos precios
+Precios sin recargo nocturno
+Precios con recargo nocturno
+6 Usuario
+autorizado
+Usuario ingresa los nuevos valores y la fecha de inicio de vigencia y
+confirma en el botón <<Guardar>>
+7 Parking Plus
+Sistema valida los datos ingresados
+Confirmación
+¿Está seguro de continuar?
+Acompañado del botón <<Guardar>> y el botón <<Cancelar>> que no efectúa
+ningún cambio y retorna a la opción cambio de precios
+8 Usuario
+autorizado Continua el proceso
+9 Parking Plus
+Sistema registra los precios y muestra mensaje de alerta o notificación
+¡Los precios se han programado correctamente!
+Nota importante: El sistema solo permite editar los precios si estos no
+están vigentes.
+10 Parking Plus Fin caso de uso
+VALIDACIONES Y CONDICIONES ADICIONALES
+Campo Validación Observación
+Fecha inicio
+vigencia
+Fechas no deben solaparse con
+precios vigentes
+El sistema debe mostrar una alerta
+indicando el cruce de fechas
+
+5.3.4 CU-004 – Publicar precios
+Id:
+CU-004 Nombre: Publicar precios
+Descripción
+Publica los precios aprobados desde la oficina central hacia las cajas de pago
+de la sede.
+Precondición
+El usuario debe estar autenticado y contar con los privilegios para
+ingresar al módulo de precios
+Validar la conexión con las cajas de pago.
+Post condición Los precios quedan publicados en todas las cajas de la sede.
+Actores Usuario Autorizado
+Parking Plus Complejidad Alta
+Flujos alternos
+Flujos de Excepción 5.4.2 FE-002- Falla de conexión
+Pasos Actor Actividad
+1 Usuario
+Autorizado
+Usuario ingresa al módulo de administración y selecciona la opción de
+precios.
+2 Usuario
+Autorizado Usuario selecciona la opción publicar precios.
+3 Parking Plus Sistema despliega las sedes disponibles
+4 Usuario
+Autorizado Usuario selecciona la sede e inicia el proceso
+5 Parking Plus
+Sistema establece conexión con las cajas de pago y muestra mensaje
+¡Conexión establecida correctamente!
+6 Usuario
+Autorizado Usuario da clic en publicar
+7 Parking Plus
+Muestra mensaje de alerta o notificación
+¡Publicando precios!
+Por favor espere…
+8 Parking Plus
+Muestra mensaje de alerta o notificación
+¡Los precios se han publicado correctamente!
+9 Parking Plus
+Muestra mensaje de alerta o notificación
+Error al publicar No se pudo publicar los precios en una o más cajas de la
+sede.
+10 Parking Plus
+El sistema muestra en color VERDE las cajas actualizadas y en color ROJO
+las cajas que presentaron falla.
+Si una caja presenta falla, el sistema permite publicar nuevamente solo en
+esa caja.
+11 Parking Plus Fin caso de uso
+
+5.4 Especificación de flujos de excepción
+5.4.1 FE-001- No se encontraron precios
+• Si no hay precios registrados para la sede seleccionada, el sistema deberá:
+o Mostrar un mensaje claro al usuario:
+"No se encuentran precios para mostrar. Valide que los precios existan para la sede."
+▪ Permitir al usuario seleccionar otra sede.
+5.4.2 FE-002- Falla de conexión
+• Si el sistema detecta que no hay conexión con una o varias cajas de pago:
+o Se muestra un mensaje claro al usuario:
+"Error de conexión: no hay conexión con una o varias cajas de pago. Verifique la conexión e intente nuevamente."
+5.4.3 FE-003- Error en los datos ingresados
+• Si el sistema detecta que la fecha de inicio es inferior o igual a la fecha actual:
+o Se muestra un mensaje claro al usuario:
+"Error en la fecha ingresada: la fecha de inicio de vigencia debe ser superior a la fecha actual."

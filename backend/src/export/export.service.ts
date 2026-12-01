@@ -59,16 +59,18 @@ export class ExportService {
 
       doc.fontSize(13).text(`Casos de prueba (${(data.casos as any[]).length})`);
       doc.moveDown(0.3);
+      // La fuente estándar del PDF no incluye la flecha "→": se reemplaza por "->".
+      const t = (v: unknown) => String(v ?? '').replace(/→/g, '->');
       for (const c of data.casos as any[]) {
-        doc.fontSize(11).fillColor('#1F3A5F').text(`${c.codigo} — ${c.nombre}`);
+        doc.fontSize(11).fillColor('#1F3A5F').text(t(`${c.codigo} — ${c.nombre}`));
         doc
           .fontSize(9)
           .fillColor('#000000')
-          .text(`Objetivo: ${c.objetivo}`)
-          .text(`Precondiciones: ${c.precondiciones}`)
-          .text(`Datos de prueba: ${c.datos_prueba}`)
-          .text(`Pasos: ${c.pasos}`)
-          .text(`Resultado esperado: ${c.resultado_esperado}`)
+          .text(t(`Objetivo: ${c.objetivo}`))
+          .text(t(`Precondiciones: ${c.precondiciones}`))
+          .text(t(`Datos de prueba: ${c.datos_prueba}`))
+          .text(t(`Pasos:\n${c.pasos}`))
+          .text(t(`Resultado esperado: ${c.resultado_esperado}`))
           .text(`Riesgo: ${c.riesgo}  |  Prioridad: ${c.prioridad}  |  Automatizable: ${c.automatizable}`)
           .text(`Análisis de riesgo: ${c.riesgo_justificacion ?? ''} ${c.prioridad_justificacion ?? ''}`.trim())
           .text(`Tiempo estimado: ${c.tiempo_estimado_minutos} min  |  Resultado de ejecución: ${c.resultado_ejecucion}`);

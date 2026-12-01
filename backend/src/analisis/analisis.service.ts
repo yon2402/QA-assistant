@@ -15,7 +15,9 @@ export class AnalisisService {
 
   // RF-05 a RF-12: dispara la generación asistida por IA para una HU y persiste el resultado.
   async analyze(historiaId: string) {
-    const historia = await this.historias.findOne(historiaId);
+    // Se vuelve a leer el documento por si la Historia se creó con una versión
+    // anterior del lector (p. ej. PDF que antes llegaban vacíos).
+    const historia = await this.historias.refrescarContenido(await this.historias.findOne(historiaId));
     // El contexto del proyecto y lo que queda fuera de alcance se leen del
     // texto original del documento, para redactar el resumen del proyecto.
     const delDocumento = derivarCamposDesdeTexto(historia.contenido_extraido ?? '');
@@ -28,6 +30,7 @@ export class AnalisisService {
       prioridadNegocio: historia.prioridad_negocio,
       contexto: delDocumento.contexto,
       fueraDeAlcance: delDocumento.fueraDeAlcance,
+      documento: historia.contenido_extraido ?? null,
     });
 
     const analisisRes = await this.db.query(

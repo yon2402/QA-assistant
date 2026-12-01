@@ -380,7 +380,7 @@ export function PlanEjecucion({ casos, planHoy, onAbrirCaso, onEjecutar, onConti
                 className={`chip ${tiempo === p.min ? 'chip-on' : ''}`}
                 onClick={() => setDisponible(p.min)}
               >
-                {p.label} <span>{fmtMin(p.min)}</span>
+                {p.label} {p.label !== fmtMin(p.min) && <span>{fmtMin(p.min)}</span>}
               </button>
             ))}
           </div>

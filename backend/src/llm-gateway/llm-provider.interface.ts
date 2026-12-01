@@ -59,6 +59,8 @@ export interface LlmProvider {
     contexto?: string | null;
     /** Elementos declarados fuera de alcance (se informan, no se prueban). */
     fueraDeAlcance?: string[];
+    /** Texto completo del documento de soporte (permite reconocer documentos de análisis funcional). */
+    documento?: string | null;
   }): Promise<LlmAnalysisResult>;
 }
 

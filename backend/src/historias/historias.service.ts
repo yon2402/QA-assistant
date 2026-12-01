@@ -82,6 +82,35 @@ export class HistoriasService {
     return res.rows[0];
   }
 
+  /**
+   * Vuelve a leer el documento de soporte guardado. Sirve para las Historias
+   * creadas antes de una mejora en la lectura (p. ej. PDF que no se leían):
+   * al volver a generar los casos se usa el texto actualizado y se completan
+   * los campos que habían quedado con valores de respaldo.
+   */
+  async refrescarContenido(historia: any) {
+    if (!historia?.archivo_ruta || !historia.archivo_tipo) return historia;
+    const texto = await extraerTextoDocumento(historia.archivo_ruta, historia.archivo_tipo);
+    if (!texto || texto === historia.contenido_extraido) return historia;
+
+    const derivado = derivarCamposDesdeTexto(texto);
+    const respaldo = (campo: string | null) => !campo || /^General$|^No se especificaron|sin descripción detallada/i.test(campo);
+    const modulo = respaldo(historia.modulo) && derivado.modulo ? derivado.modulo : historia.modulo;
+    const descripcion = respaldo(historia.descripcion) && derivado.descripcion ? derivado.descripcion : historia.descripcion;
+    const criterios =
+      (respaldo(historia.criterios_aceptacion) || historia.criterios_aceptacion === historia.contenido_extraido) && derivado.criteriosAceptacion
+        ? derivado.criteriosAceptacion
+        : historia.criterios_aceptacion;
+
+    const res = await this.db.query(
+      `UPDATE historias_usuario
+          SET contenido_extraido = $2, modulo = $3, descripcion = $4, criterios_aceptacion = $5, updated_at = now()
+        WHERE id = $1 RETURNING *`,
+      [historia.id, texto, modulo, descripcion, criterios],
+    );
+    return res.rows[0] ?? historia;
+  }
+
   /** Usa el inicio del documento como descripción de respaldo cuando no se detectó una sección reconocible. */
   private resumirParaDescripcion(texto: string): string {
     const limpio = texto.replace(/\s+/g, ' ').trim();

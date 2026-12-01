@@ -50,9 +50,13 @@ export function PasoPlan({ titulo, casos, planHoy, onPlanChange, onCasoUpdated, 
   const [verListos, setVerListos] = useState(true);
   const [copiado, setCopiado] = useState(false);
 
-  // Si el plan se descarta (o cambia el análisis), vuelve al inicio.
+  // Si el plan se descarta vuelve al inicio; si el plan guardado llega después
+  // de montar (al recargar la página), se abre en el momento en que quedó.
+  const habiaPlan = useRef(!!planHoy);
   useEffect(() => {
     if (!planHoy) setVista('armar');
+    else if (!habiaPlan.current) setVista(vistaInicial(planHoy));
+    habiaPlan.current = !!planHoy;
   }, [planHoy]);
 
   useEffect(() => {
@@ -211,7 +215,7 @@ export function PasoPlan({ titulo, casos, planHoy, onPlanChange, onCasoUpdated, 
             </div>
             <div>
               <h3>Terminaste por hoy</h3>
-              <p className="card-sub">Cerraste el plan a las {hora}. Este es el resumen de tu día.</p>
+              <p className="card-sub">Cerraste el plan a las {hora}; este es el resumen de tu día.</p>
             </div>
           </div>
           <div className="stat-row stat-row-flat">

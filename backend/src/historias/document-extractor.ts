@@ -1,4 +1,5 @@
 import { readFile } from 'fs/promises';
+import { limpiarTextoDocumento, parsearAnalisisFuncional } from './af-parser';
 
 // Extrae texto plano de un documento de soporte (PDF, DOCX o TXT) y, a partir
 // de ese texto, intenta derivar automáticamente Módulo / Descripción /
@@ -14,17 +15,13 @@ import { readFile } from 'fs/promises';
 
 // Límite defensivo: documentos extremadamente largos no deben disparar un
 // número de casos de prueba inmanejable ni demorar la extracción.
-const MAX_CARACTERES_TEXTO = 40000;
+const MAX_CARACTERES_TEXTO = 150000;
 
 export async function extraerTextoDocumento(rutaArchivo: string, mimetype: string): Promise<string> {
   try {
     if (mimetype === 'application/pdf') {
-      // pdf-parse exporta una función que recibe un Buffer.
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const pdfParse = require('pdf-parse');
       const buffer = await readFile(rutaArchivo);
-      const resultado = await pdfParse(buffer);
-      return limitar(resultado.text ?? '');
+      return limitar(await textoDePdf(buffer));
     }
 
     if (mimetype === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
@@ -47,8 +44,33 @@ export async function extraerTextoDocumento(rutaArchivo: string, mimetype: strin
   }
 }
 
+/**
+ * pdf-parse cambió su API: la versión 1 exporta una función y la versión 2
+ * (la instalada) una clase PDFParse. Se soportan ambas para que la lectura
+ * de PDF no falle en silencio.
+ */
+async function textoDePdf(buffer: Buffer): Promise<string> {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const modulo = require('pdf-parse');
+  if (typeof modulo?.PDFParse === 'function') {
+    const parser = new modulo.PDFParse({ data: buffer });
+    try {
+      const resultado = await parser.getText();
+      return resultado?.text ?? '';
+    } finally {
+      await parser.destroy?.();
+    }
+  }
+  const funcion = typeof modulo === 'function' ? modulo : modulo?.default;
+  if (typeof funcion === 'function') {
+    const resultado = await funcion(buffer);
+    return resultado?.text ?? '';
+  }
+  throw new Error('Versión de pdf-parse no soportada');
+}
+
 function limitar(texto: string): string {
-  const limpio = (texto ?? '').replace(/\u0000/g, '').trim();
+  const limpio = limpiarTextoDocumento((texto ?? '').replace(/\u0000/g, '')).trim();
   return limpio.length > MAX_CARACTERES_TEXTO ? limpio.slice(0, MAX_CARACTERES_TEXTO) : limpio;
 }
 
@@ -158,6 +180,38 @@ function coincidencia(lineaSinNumerar: string): { tipo: TipoSeccion; resto: stri
 export function derivarCamposDesdeTexto(texto: string): CamposDerivados {
   const t = (texto ?? '').trim();
   if (!t) return { modulo: null, descripcion: null, criteriosAceptacion: null, prioridad: null, contexto: null, fueraDeAlcance: [] };
+
+  // Documento de Análisis Funcional (requisitos, reglas, casos de uso).
+  const af = parsearAnalisisFuncional(t);
+  if (af && (af.casosUso.length || af.reglas.length || af.requisitos.length)) {
+    const bloques: string[] = [];
+    if (af.requisitos.length) {
+      bloques.push('Requisitos funcionales:', ...af.requisitos.map((r, i) => `RF-${String(i + 1).padStart(2, '0')} ${r}`));
+    }
+    if (af.reglas.length) {
+      bloques.push('Reglas de negocio:', ...af.reglas.map((r, i) => `RN-${String(i + 1).padStart(2, '0')} ${r}`));
+    }
+    if (af.casosUso.length) {
+      bloques.push(
+        'Casos de uso:',
+        ...af.casosUso.map((c) => `${c.codigo} ${c.nombre}: ${c.descripcion.join(' ') || `${c.pasos.length} pasos`}`),
+      );
+    }
+    if (af.excepciones.length) {
+      bloques.push('Flujos de excepción:', ...af.excepciones.map((f) => `${f.codigo} ${f.nombre}: si ${f.condicion}`));
+    }
+    const descripcion = [af.nombre, af.alcance.length ? `El sistema permitirá: ${af.alcance.join(' ')}` : af.contexto]
+      .filter(Boolean)
+      .join('. ');
+    return {
+      modulo: af.modulo ?? af.nombre,
+      descripcion: descripcion || null,
+      criteriosAceptacion: bloques.join('\n') || null,
+      prioridad: null,
+      contexto: af.contexto,
+      fueraDeAlcance: [],
+    };
+  }
 
   const lineas = t
     .split(/\r?\n/)
